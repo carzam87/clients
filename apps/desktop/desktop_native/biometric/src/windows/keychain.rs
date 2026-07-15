@@ -91,10 +91,7 @@ pub(crate) async fn has_entry(user_id: &str) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        super::encryption::CHALLENGE_LENGTH, Challenge, WindowsHelloKeychainEntry,
-        WindowsHelloKeychainEntryV1,
-    };
+    use super::{super::encryption::CHALLENGE_LENGTH, WindowsHelloKeychainEntry};
 
     const TEST_VECTOR_CHALLENGE: [u8; CHALLENGE_LENGTH] =
         [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
