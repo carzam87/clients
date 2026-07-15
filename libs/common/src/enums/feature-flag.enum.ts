@@ -118,6 +118,7 @@ export type AllowedFeatureFlagTypes = boolean | number | string;
 
 // Helper to ensure the value is treated as a boolean.
 const FALSE = false as boolean;
+const TRUE = true as boolean;
 
 /**
  * Default value for feature flags.
@@ -139,7 +140,10 @@ export const DefaultFeatureFlagValue = {
 
   /* Autofill */
   [FeatureFlag.FillAssistTargetingRules]: FALSE,
-  [FeatureFlag.UseUndeterminedCipherScenarioTriggeringLogic]: FALSE,
+  // FORK(vaultwarden): default ON — Vaultwarden never serves this flag, and without it the
+  // legacy trigger path skips the "update saved password" prompt on dedicated reset-password
+  // forms (username + new password, no current password). See fork P1.1.
+  [FeatureFlag.UseUndeterminedCipherScenarioTriggeringLogic]: TRUE,
   [FeatureFlag.MacOsNativeCredentialSync]: FALSE,
   [FeatureFlag.EnableAutofillTriage]: FALSE,
   [FeatureFlag.PM31039ItemActionInExtension]: FALSE,
