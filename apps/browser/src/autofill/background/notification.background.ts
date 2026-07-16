@@ -1439,7 +1439,7 @@ export default class NotificationBackground {
           continue;
         }
 
-        await this.updatePassword(
+        const updateCompleted = await this.updatePassword(
           cipherView,
           newPassword,
           resolvedEdit,
@@ -1447,6 +1447,13 @@ export default class NotificationBackground {
           activeUserId,
           skipReprompt,
         );
+        // FORK: drop the queue item once the update attempt concluded so the prompt
+        // does not resurface on later same-domain navigations. Keep it only while a
+        // password reprompt is pending, since its retry re-enters this method and
+        // needs the queued newPassword.
+        if (updateCompleted) {
+          this.notificationQueue.splice(i, 1);
+        }
         return;
       }
 
@@ -1511,6 +1518,8 @@ export default class NotificationBackground {
    * @param edit - Identifies if the cipher should be edited or simply updated
    * @param tab - The tab that the message was sent from
    * @param userId - The active account user ID
+   * @returns true when the update attempt concluded (success, edit, or reported error);
+   *          false when it was deferred to a pending password reprompt.
    */
   private async updatePassword(
     cipherView: CipherView,
@@ -1519,14 +1528,14 @@ export default class NotificationBackground {
     tab: chrome.tabs.Tab,
     userId: UserId,
     skipReprompt: boolean = false,
-  ) {
+  ): Promise<boolean> {
     cipherView.login.password = newPassword;
 
     if (edit) {
       await this.editItem(cipherView, userId, tab);
       await BrowserApi.tabSendMessage(tab, { command: "closeNotificationBar" });
       await BrowserApi.tabSendMessage(tab, { command: "editedCipher" });
-      return;
+      return true;
     }
 
     try {
@@ -1553,7 +1562,7 @@ export default class NotificationBackground {
       if (cipherView.reprompt && !skipReprompt) {
         await this.autofillService.isPasswordRepromptRequired(cipherView, tab, UPDATE_PASSWORD);
 
-        return;
+        return false;
       }
 
       await this.cipherService.updateWithServer(cipherView, userId);
@@ -1580,6 +1589,8 @@ export default class NotificationBackground {
         error: error instanceof Error ? error.message : String(error),
       });
     }
+
+    return true;
   }
 
   /**
