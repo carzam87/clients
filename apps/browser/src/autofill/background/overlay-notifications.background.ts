@@ -26,9 +26,17 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
   private clearLoginCipherFormDataSubject: Subject<void> = new Subject();
   private notificationFallbackTimeout: number | NodeJS.Timeout | null = null;
   private readonly formSubmissionRequestMethods: Set<string> = new Set(["POST", "PUT", "PATCH"]);
+  // FORK: a filled generated password should surface the notification near-instantly;
+  // the longer delay is only meant to let an in-flight form submission take precedence.
+  private static readonly generatedPasswordFallbackDelayMs = 250;
+  private static readonly formSubmissionFallbackDelayMs = 1500;
   private readonly extensionMessageHandlers: OverlayNotificationsExtensionMessageHandlers = {
     generatedPasswordFilled: ({ message, sender }) =>
-      this.storeModifiedLoginFormData(message, sender),
+      this.storeModifiedLoginFormData(
+        message,
+        sender,
+        OverlayNotificationsBackground.generatedPasswordFallbackDelayMs,
+      ),
     formFieldSubmitted: ({ message, sender }) => this.storeModifiedLoginFormData(message, sender),
     collectPageDetailsResponse: ({ message, sender }) =>
       this.handleCollectPageDetailsResponse(message, sender),
@@ -125,10 +133,12 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
    *
    * @param message - The message from the content script
    * @param sender - The sender of the message
+   * @param fallbackDelayMs - Delay before triggering the notification when no form submission follows
    */
   private storeModifiedLoginFormData = (
     message: OverlayNotificationsExtensionMessage,
     sender: chrome.runtime.MessageSender,
+    fallbackDelayMs: number = OverlayNotificationsBackground.formSubmissionFallbackDelayMs,
   ) => {
     const tabId = sender.tab?.id;
     if (tabId === undefined || !this.websiteOriginsWithFields.has(tabId)) {
@@ -160,7 +170,7 @@ export class OverlayNotificationsBackground implements OverlayNotificationsBackg
           this.logService.error(error),
         );
       }
-    }, 1500);
+    }, fallbackDelayMs);
   };
 
   /**
