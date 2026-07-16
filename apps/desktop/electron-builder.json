@@ -23,7 +23,7 @@
     "!node_modules/@bitwarden/desktop-napi/build.rs",
     "!node_modules/@bitwarden/desktop-napi/package.json"
   ],
-  "electronVersion": "41.7.2",
+  "electronVersion": "43.1.0",
   "generateUpdatesFilesForAllChannels": true,
   "publish": {
     "provider": "generic",
