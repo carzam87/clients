@@ -137,6 +137,30 @@ describe("SecretReferenceResolver", () => {
       'Field "password" was not found or is empty',
     );
   });
+
+  it("skips missing optional fields while required fields still fail fast", async () => {
+    const cipher = makeCipher("AWS", "cipher-id");
+    cipher.login.username = "access-key";
+    cipher.login.password = "secret-key";
+    cipherService.getAllDecrypted.mockResolvedValue([cipher]);
+
+    await expect(
+      resolver.resolveFields("AWS", [
+        { field: "username" },
+        { field: "password" },
+        { field: "session token", optional: true },
+      ]),
+    ).resolves.toEqual(
+      new Map([
+        ["username", "access-key"],
+        ["password", "secret-key"],
+      ]),
+    );
+
+    await expect(resolver.resolveFields("AWS", [{ field: "session token" }])).rejects.toThrow(
+      'Field "session token" was not found or is empty',
+    );
+  });
 });
 
 describe("MaskingStream", () => {

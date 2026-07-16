@@ -23,6 +23,11 @@ export type ParsedSecretReference = {
   field: string;
 };
 
+export type SecretFieldReference = {
+  field: string;
+  optional?: boolean;
+};
+
 export function parseSecretReference(reference: string): ParsedSecretReference {
   if (!reference.startsWith(referencePrefix)) {
     throw new Error(`Invalid Bitwarden reference: ${reference}`);
@@ -86,20 +91,38 @@ export class SecretReferenceResolver {
 
   async resolve(reference: string): Promise<string> {
     const parsed = parseSecretReference(reference);
-    const cipher = await this.findCipher(parsed.item);
-
-    if (await this.restrictedItemTypesService.isCipherRestricted(cipher)) {
-      throw new Error(`Access to item "${parsed.item}" is restricted by organizational policy.`);
-    }
+    const cipher = await this.resolveItem(parsed.item);
 
     const value = await this.resolveField(cipher, parsed.field);
-    await this.eventCollectionService.collect(
-      EventType.Cipher_ClientViewed,
-      cipher.id,
-      true,
-      cipher.organizationId,
-    );
+    await this.collectViewEvent(cipher);
     return value;
+  }
+
+  async resolveItem(item: string): Promise<CipherView> {
+    const cipher = await this.findCipher(item);
+    if (await this.restrictedItemTypesService.isCipherRestricted(cipher)) {
+      throw new Error(`Access to item "${item}" is restricted by organizational policy.`);
+    }
+    return cipher;
+  }
+
+  async resolveFields(item: string, fields: SecretFieldReference[]): Promise<Map<string, string>> {
+    const cipher = await this.resolveItem(item);
+    const values = new Map<string, string>();
+
+    for (const { field, optional } of fields) {
+      const value = await this.getFieldValue(cipher, field);
+      if (value == null || value === "") {
+        if (optional) {
+          continue;
+        }
+        throw new Error(`Field "${field}" was not found or is empty on item "${cipher.name}".`);
+      }
+      values.set(field, value);
+    }
+
+    await this.collectViewEvent(cipher);
+    return values;
   }
 
   private async findCipher(item: string): Promise<CipherView> {
@@ -126,6 +149,17 @@ export class SecretReferenceResolver {
   }
 
   private async resolveField(cipher: CipherView, fieldName: string): Promise<string> {
+    const value = await this.getFieldValue(cipher, fieldName);
+    if (value == null || value === "") {
+      throw new Error(`Field "${fieldName}" was not found or is empty on item "${cipher.name}".`);
+    }
+    return value;
+  }
+
+  private async getFieldValue(
+    cipher: CipherView,
+    fieldName: string,
+  ): Promise<string | null | undefined> {
     let value: string | null | undefined;
     switch (fieldName) {
       case "username":
@@ -153,10 +187,16 @@ export class SecretReferenceResolver {
         break;
     }
 
-    if (value == null || value === "") {
-      throw new Error(`Field "${fieldName}" was not found or is empty on item "${cipher.name}".`);
-    }
     return value;
+  }
+
+  private async collectViewEvent(cipher: CipherView): Promise<void> {
+    await this.eventCollectionService.collect(
+      EventType.Cipher_ClientViewed,
+      cipher.id,
+      true,
+      cipher.organizationId,
+    );
   }
 }
 
@@ -238,10 +278,16 @@ export class RunCommand {
       resolvedValues.push(value);
     }
 
-    return await this.spawn(command, args, resolvedEnvironment, options.masking, resolvedValues);
+    return await this.runWithResolvedEnv(
+      command,
+      args,
+      resolvedEnvironment,
+      options.masking,
+      resolvedValues,
+    );
   }
 
-  private async spawn(
+  async runWithResolvedEnv(
     command: string,
     args: string[],
     environment: NodeJS.ProcessEnv,

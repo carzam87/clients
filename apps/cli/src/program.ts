@@ -5,6 +5,7 @@ import { program, Command, OptionValues } from "commander";
 import { firstValueFrom, of, switchMap } from "rxjs";
 
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
+import { getUserId } from "@bitwarden/common/auth/services/account.service";
 
 import { LockCommand } from "./auth/commands/lock.command";
 import { LoginCommand } from "./auth/commands/login.command";
@@ -12,12 +13,16 @@ import { LogoutCommand } from "./auth/commands/logout.command";
 import { BaseProgram } from "./base-program";
 import { CompletionCommand } from "./commands/completion.command";
 import { EncodeCommand } from "./commands/encode.command";
-import { RunCommand } from "./commands/run.command";
+import { PluginBindingsService } from "./commands/plugin-bindings.service";
+import { PluginCommand, PluginListEntry } from "./commands/plugin.command";
+import { RunCommand, SecretReferenceResolver } from "./commands/run.command";
 import { StatusCommand } from "./commands/status.command";
 import { UpdateCommand } from "./commands/update.command";
 import { UnlockCommand } from "./key-management/commands/unlock.command";
 import { Response } from "./models/response";
+import { ListResponse } from "./models/response/list.response";
 import { MessageResponse } from "./models/response/message.response";
+import { StringResponse } from "./models/response/string.response";
 import { ConfigCommand } from "./platform/commands/config.command";
 import { GenerateCommand } from "./tools/generate.command";
 import { CliUtils } from "./utils";
@@ -158,6 +163,80 @@ export class Program extends BaseProgram {
           this.processResponse(
             Response.error(error instanceof Error ? error.message : "Unable to run command."),
           );
+        }
+      });
+
+    const plugin = program
+      .command("plugin")
+      .description("Bind third-party CLI tools to Bitwarden vault items.");
+
+    plugin
+      .command("list")
+      .description("List available plugin templates and their configuration status.")
+      .action(async () => {
+        await this.exitIfLocked();
+        try {
+          const entries = await (await this.createPluginCommand()).list();
+          if (process.env.BW_RESPONSE === "true") {
+            this.processResponse(
+              Response.success(
+                new ListResponse(entries.map((entry) => ({ object: "plugin", ...entry }))),
+              ),
+            );
+          } else {
+            this.processResponse(
+              Response.success(new StringResponse(this.formatPluginList(entries))),
+            );
+          }
+        } catch (error) {
+          this.processPluginError(error);
+        }
+      });
+
+    plugin
+      .command("init")
+      .description("Bind a plugin template to a Bitwarden vault item.")
+      .argument("<tool>", "Plugin template to configure.")
+      .requiredOption("--item <idOrName>", "Vault item id or unique exact name.")
+      .action(async (tool: string, options: OptionValues) => {
+        await this.exitIfLocked();
+        try {
+          const itemId = await (await this.createPluginCommand()).init(tool, options.item);
+          const response = new MessageResponse(`Configured plugin \`${tool}\`.`, null);
+          response.raw = itemId;
+          this.processResponse(Response.success(response));
+        } catch (error) {
+          this.processPluginError(error);
+        }
+      });
+
+    plugin
+      .command("run")
+      .usage("<tool> [-- <args...>]")
+      .description("Run a configured tool with credentials injected into its environment.")
+      .argument("<tool>", "Configured plugin template.")
+      .argument("[args...]", "Arguments passed to the tool's default binary.")
+      .action(async (tool: string, args: string[]) => {
+        await this.exitIfLocked();
+        try {
+          const exitCode = await (await this.createPluginCommand()).run(tool, args);
+          process.exitCode = process.env.BW_CLEANEXIT ? 0 : exitCode;
+        } catch (error) {
+          this.processPluginError(error);
+        }
+      });
+
+    plugin
+      .command("alias")
+      .description("Print a shell alias for a plugin template.")
+      .argument("<tool>", "Plugin template to alias.")
+      .action(async (tool: string) => {
+        await this.exitIfLocked();
+        try {
+          const alias = (await this.createPluginCommand()).alias(tool);
+          this.processResponse(Response.success(new StringResponse(alias)));
+        } catch (error) {
+          this.processPluginError(error);
         }
       });
 
@@ -567,5 +646,52 @@ export class Program extends BaseProgram {
         const response = await command.run();
         this.processResponse(response);
       });
+  }
+
+  private async createPluginCommand(): Promise<PluginCommand> {
+    const userId = await firstValueFrom(
+      this.serviceContainer.accountService.activeAccount$.pipe(getUserId),
+    );
+    const resolver = new SecretReferenceResolver(
+      this.serviceContainer.cipherService,
+      this.serviceContainer.totpService,
+      this.serviceContainer.cliRestrictedItemTypesService,
+      this.serviceContainer.eventCollectionService,
+      userId,
+    );
+    const bindingsService = new PluginBindingsService(
+      this.serviceContainer.singleUserStateProvider,
+      userId,
+    );
+    const runCommand = new RunCommand(
+      this.serviceContainer.cipherService,
+      this.serviceContainer.totpService,
+      this.serviceContainer.cliRestrictedItemTypesService,
+      this.serviceContainer.eventCollectionService,
+      this.serviceContainer.accountService,
+    );
+    return new PluginCommand(resolver, bindingsService, runCommand);
+  }
+
+  private formatPluginList(entries: PluginListEntry[]): string {
+    const rows = [
+      ["TOOL", "BINARY", "CONFIGURED"],
+      ...entries.map((entry) => [entry.tool, entry.binary, entry.configured ? "yes" : "no"]),
+    ];
+    const widths = rows[0].map((_, index) => Math.max(...rows.map((row) => row[index].length)));
+    return rows
+      .map((row) =>
+        row
+          .map((cell, index) => cell.padEnd(widths[index]))
+          .join("  ")
+          .trimEnd(),
+      )
+      .join("\n");
+  }
+
+  private processPluginError(error: unknown): void {
+    this.processResponse(
+      Response.error(error instanceof Error ? error.message : "Unable to run plugin command."),
+    );
   }
 }
