@@ -12,6 +12,7 @@ import { LogoutCommand } from "./auth/commands/logout.command";
 import { BaseProgram } from "./base-program";
 import { CompletionCommand } from "./commands/completion.command";
 import { EncodeCommand } from "./commands/encode.command";
+import { RunCommand } from "./commands/run.command";
 import { StatusCommand } from "./commands/status.command";
 import { UpdateCommand } from "./commands/update.command";
 import { UnlockCommand } from "./key-management/commands/unlock.command";
@@ -105,6 +106,60 @@ export class Program extends BaseProgram {
       );
       writeLn("", true);
     });
+
+    program
+      .command("run")
+      .usage("[options] -- <command> [args...]")
+      .description("Run a command with Bitwarden references resolved into environment variables.")
+      .argument("<command>", "Command to run (place it after --).")
+      .argument("[args...]", "Arguments passed to the command.")
+      .option(
+        "--env <NAME=reference>",
+        "Set an environment variable from a bw:// reference.",
+        (value, previous: string[]) => previous.concat(value),
+        [],
+      )
+      .option("--no-masking", "Disable masking resolved secret values in stdout and stderr.")
+      .option("--session <session>", "Pass session key instead of reading from env.")
+      .on("--help", () => {
+        writeLn("\n  References:");
+        writeLn("");
+        writeLn("    bw://<item>/<field>, where item is an item id or unique exact name.");
+        writeLn("    Fields: username, password, totp, uri, notes, or an exact custom field name.");
+        writeLn("");
+        writeLn("  Examples:");
+        writeLn("");
+        writeLn("    bw run --env DATABASE_PASSWORD=bw://Database/password -- npm start");
+        writeLn("    API_TOKEN=bw://API/token bw run -- node server.js");
+        writeLn("    bw run --no-masking --env OTP=bw://VPN/totp -- printenv OTP");
+        writeLn("", true);
+      })
+      .action(async (childCommand: string, args: string[], options: OptionValues) => {
+        if (options.session != null) {
+          process.env.BW_SESSION = options.session;
+        }
+        await this.exitIfLocked();
+
+        const command = new RunCommand(
+          this.serviceContainer.cipherService,
+          this.serviceContainer.totpService,
+          this.serviceContainer.cliRestrictedItemTypesService,
+          this.serviceContainer.eventCollectionService,
+          this.serviceContainer.accountService,
+        );
+
+        try {
+          const exitCode = await command.run(childCommand, args, {
+            environment: options.env,
+            masking: options.masking,
+          });
+          process.exitCode = process.env.BW_CLEANEXIT ? 0 : exitCode;
+        } catch (error) {
+          this.processResponse(
+            Response.error(error instanceof Error ? error.message : "Unable to run command."),
+          );
+        }
+      });
 
     program
       .command("sdk-version")
