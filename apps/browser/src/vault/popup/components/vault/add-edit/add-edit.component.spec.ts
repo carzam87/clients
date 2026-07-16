@@ -261,6 +261,7 @@ describe("AddEditComponent", () => {
           login: {
             password: "password",
             username: "username",
+            totp: "otpauth://totp/Example?secret=ABC123",
             uris: [{ uri: "https://example.com" }],
           },
         },
@@ -277,6 +278,7 @@ describe("AddEditComponent", () => {
         organizationId: "org1",
         password: "password",
         username: "username",
+        totp: "otpauth://totp/Example?secret=ABC123",
         loginUri: "https://example.com",
         collectionIds: ["col1", "col2"],
       } as OptionalInitialValues);

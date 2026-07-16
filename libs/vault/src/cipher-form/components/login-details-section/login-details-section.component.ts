@@ -169,7 +169,7 @@ export class LoginDetailsSectionComponent implements OnInit {
     this.loginDetailsForm.patchValue({
       username: this.initialValues?.username ?? existingLogin.username,
       password: this.initialValues?.password ?? existingLogin.password,
-      totp: existingLogin.totp,
+      totp: this.initialValues?.totp ?? existingLogin.totp,
     });
 
     if (this.cipherFormContainer.config.mode != "clone") {
@@ -186,6 +186,7 @@ export class LoginDetailsSectionComponent implements OnInit {
     this.loginDetailsForm.patchValue({
       username: this.initialValues?.username || "",
       password: this.initialValues?.password || "",
+      totp: this.initialValues?.totp || "",
     });
   }
 
