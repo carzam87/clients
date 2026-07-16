@@ -76,6 +76,7 @@ import {
   NewItemDropdownComponent,
   NewItemInitialValues,
 } from "./new-item-dropdown/new-item-dropdown.component";
+import { TotpQrQuickAddComponent } from "./totp-qr-quick-add/totp-qr-quick-add.component";
 import { VaultHeaderComponent } from "./vault-header/vault-header.component";
 
 import { AutofillVaultListItemsComponent, VaultListItemsContainerComponent } from ".";
@@ -108,6 +109,7 @@ type VaultState = UnionOfValues<typeof VaultState>;
     NewItemDropdownComponent,
     ScrollingModule,
     VaultHeaderComponent,
+    TotpQrQuickAddComponent,
     AtRiskPasswordCalloutComponent,
     CalloutModule,
     RouterModule,

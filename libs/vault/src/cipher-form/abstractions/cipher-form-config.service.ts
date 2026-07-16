@@ -24,6 +24,7 @@ export type OptionalInitialValues = {
   loginUri?: string;
   username?: string;
   password?: string;
+  totp?: string;
   name?: string;
   // Credit Card Information
   cardholderName?: string;

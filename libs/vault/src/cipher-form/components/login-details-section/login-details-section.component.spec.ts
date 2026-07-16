@@ -157,6 +157,7 @@ describe("LoginDetailsSectionComponent", () => {
     cipherFormContainer.config.initialValues = {
       username: "new-username",
       password: "new-password",
+      totp: "new-totp",
     };
 
     component.ngOnInit();
@@ -164,7 +165,7 @@ describe("LoginDetailsSectionComponent", () => {
     expect(component.loginDetailsForm.getRawValue()).toEqual({
       username: "new-username",
       password: "new-password",
-      totp: "original-totp",
+      totp: "new-totp",
     });
   });
 
@@ -455,6 +456,15 @@ describe("LoginDetailsSectionComponent", () => {
 
       expect(component.captureTotp).toHaveBeenCalled();
     }));
+
+    it("labels the capture button for screen readers and hover", () => {
+      jest.spyOn(component, "canCaptureTotp", "get").mockReturnValue(true);
+      i18nService.t.mockReturnValue("scanQrCode");
+      fixture.detectChanges();
+
+      expect(getCaptureTotpBtn().getAttribute("aria-label")).toBe("scanQrCode");
+      expect(getCaptureTotpBtn().getAttribute("title")).toBe("scanQrCode");
+    });
 
     describe("canCaptureTotp", () => {
       it("should return true when totpCaptureService is present and totpCaptureService.canCaptureTotp is true and totp is editable", () => {

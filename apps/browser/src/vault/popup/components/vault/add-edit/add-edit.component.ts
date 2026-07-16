@@ -644,6 +644,10 @@ const mapAddEditCipherInfoToInitialValues = (
       if (login.password != null) {
         initialValues.password = login.password;
       }
+
+      if (login.totp != null) {
+        initialValues.totp = login.totp;
+      }
     }
   }
 

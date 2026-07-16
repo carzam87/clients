@@ -951,6 +951,39 @@
   "totpCapture": {
     "message": "Scan authenticator QR code from current webpage"
   },
+  "scanQrCode": {
+    "message": "Scan QR code"
+  },
+  "scanQrCodeFor2fa": {
+    "message": "Scan QR code for 2FA"
+  },
+  "attachTotpToLogin": {
+    "message": "Add 2FA to this login?"
+  },
+  "attachTotpToLoginDescription": {
+    "message": "Save the scanned authenticator key to $ITEMNAME$?",
+    "placeholders": {
+      "itemName": {
+        "content": "$1",
+        "example": "Example login"
+      }
+    }
+  },
+  "chooseLoginForTotp": {
+    "message": "Choose a login"
+  },
+  "chooseLoginForTotpDescription": {
+    "message": "Select the login where you want to save the scanned authenticator key."
+  },
+  "createLoginWithTotp": {
+    "message": "Create a new login?"
+  },
+  "createLoginWithTotpDescription": {
+    "message": "No matching login was found. Create one for this website with the scanned authenticator key?"
+  },
+  "create": {
+    "message": "Create"
+  },
   "totpHelperTitle": {
     "message": "Make 2-step verification seamless"
   },
