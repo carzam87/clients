@@ -497,6 +497,34 @@ describe("AutofillOverlayContentService", () => {
           );
         });
 
+        it("stores the current password field of an update password form when nearby content carries account creation keywords", async () => {
+          const passwordFieldElement = document.getElementById(
+            "password-field",
+          ) as ElementWithOpId<FormFieldElement>;
+
+          const currentPasswordFieldData = createAutofillFieldMock({
+            opid: "password-field",
+            form: "validFormId",
+            elementNumber: 2,
+            autoCompleteType: "current-password",
+            placeholder: "current password",
+            "label-right": "New password",
+            type: "password",
+            inlineMenuFillType: InlineMenuFillTypes.CurrentPasswordUpdate,
+          });
+
+          await autofillOverlayContentService.setupOverlayListeners(
+            passwordFieldElement,
+            currentPasswordFieldData,
+            pageDetailsMock,
+          );
+          passwordFieldElement.dispatchEvent(new Event("input"));
+
+          expect(autofillOverlayContentService["userFilledFields"].password).toEqual(
+            passwordFieldElement,
+          );
+        });
+
         it("Closes the inline menu list and does not re-open the inline menu if the field has a value", async () => {
           (autofillFieldElement as HTMLInputElement).value = "test";
 

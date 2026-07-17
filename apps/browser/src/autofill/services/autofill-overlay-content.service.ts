@@ -845,8 +845,14 @@ export class AutofillOverlayContentService implements AutofillOverlayContentServ
 
     if (!autofillFieldData.fieldQualifier) {
       switch (autofillFieldData.inlineMenuFillType) {
-        case CipherType.Login:
+        // FORK: page-details qualification already identified this field as the current
+        // password of an update form; the login qualifiers would veto it here because
+        // change-password pages carry account-creation keywords (e.g. "new password")
+        // in the field's surrounding text.
         case InlineMenuFillTypes.CurrentPasswordUpdate:
+          autofillFieldData.fieldQualifier = AutofillFieldQualifier.password;
+          break;
+        case CipherType.Login:
           this.qualifyUserFilledField(autofillFieldData, this.loginFieldQualifiers);
           break;
         case InlineMenuFillTypes.AccountCreationUsername:
