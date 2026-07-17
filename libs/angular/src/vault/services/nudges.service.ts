@@ -155,9 +155,10 @@ export class NudgesService {
    */
   hasActiveBadges$(userId: UserId): Observable<boolean> {
     // Add more nudge types here if they have the settings badge feature
+    // FORK: DownloadBitwarden excluded — its settings row is removed in the popup,
+    // so the nudge would otherwise pin the tab badge with no way to dismiss it.
     const nudgeTypes = [
       NudgeType.EmptyVaultNudge,
-      NudgeType.DownloadBitwarden,
       NudgeType.AutofillNudge,
       NudgeType.AutoConfirmNudge,
     ];
