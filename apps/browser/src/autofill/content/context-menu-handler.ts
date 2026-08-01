@@ -71,10 +71,15 @@ chrome.runtime.onMessage.addListener((event, _sender, sendResponse) => {
       sendResponse(identifier);
     }
 
-    void chrome.runtime.sendMessage({
-      command: "getClickedElementResponse",
-      sender: "contextMenuHandler",
-      identifier: identifier,
-    });
+    chrome.runtime.sendMessage(
+      {
+        command: "getClickedElementResponse",
+        sender: "contextMenuHandler",
+        identifier: identifier,
+      },
+      () => {
+        void chrome.runtime.lastError;
+      },
+    );
   }
 });

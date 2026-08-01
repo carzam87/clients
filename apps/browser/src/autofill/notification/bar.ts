@@ -408,6 +408,7 @@ function sendPlatformMessage(
   responseCallback?: (response: any) => void,
 ) {
   chrome.runtime.sendMessage(msg, (response) => {
+    void chrome.runtime.lastError;
     if (responseCallback) {
       responseCallback(response);
     }

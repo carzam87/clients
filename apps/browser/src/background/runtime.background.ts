@@ -39,6 +39,8 @@ export default class RuntimeBackground {
   private pageDetailsToAutoFill: any[] = [];
   private onInstalledReason: string = null;
   private lockedVaultPendingNotifications: LockedVaultPendingNotificationsData[] = [];
+  private initialized = false;
+  private pendingMessages: Array<() => void> = [];
 
   constructor(
     private main: MainBackground,
@@ -66,6 +68,11 @@ export default class RuntimeBackground {
         void this.handleSetBitwardenAsDefaultPasswordManager(permissions);
       });
     }
+
+    // Register synchronously while the service worker is bootstrapping. The popup can be
+    // opened before migrations and storage initialization finish; queuing its first message
+    // prevents Chrome from reporting that the background has no receiving end.
+    BrowserApi.messageListener("runtime.background", this.backgroundMessageListener);
   }
 
   async init() {
@@ -75,37 +82,10 @@ export default class RuntimeBackground {
 
     await this.checkOnInstalled();
 
-    const backgroundMessageListener = (
-      msg: any,
-      sender: chrome.runtime.MessageSender,
-      sendResponse: (response: any) => void,
-    ) => {
-      const messagesWithResponse = [
-        BiometricsCommands.AuthenticateWithBiometrics,
-        BiometricsCommands.GetBiometricsStatus,
-        BiometricsCommands.UnlockWithBiometricsForUser,
-        BiometricsCommands.GetBiometricsStatusForUser,
-        BiometricsCommands.CanEnableBiometricUnlock,
-        "getUserPremiumStatus",
-        "getUrlAutofillTargetingRules",
-      ];
-
-      if (messagesWithResponse.includes(msg.command)) {
-        this.processMessageWithSender(msg, sender).then(
-          (value) => sendResponse({ result: value }),
-          (error) => sendResponse({ error: { ...error, message: error.message } }),
-        );
-        return true;
-      }
-
-      void this.processMessageWithSender(msg, sender).catch((err) =>
-        this.logService.error(
-          `Error while processing message in RuntimeBackground '${msg?.command}'.`,
-          err,
-        ),
-      );
-      return false;
-    };
+    this.initialized = true;
+    const pendingMessages = this.pendingMessages;
+    this.pendingMessages = [];
+    pendingMessages.forEach((processMessage) => processMessage());
 
     this.messageListener.allMessages$
       .pipe(
@@ -118,16 +98,66 @@ export default class RuntimeBackground {
         }),
       )
       .subscribe();
-
-    // For messages that require the full on message interface
-    BrowserApi.messageListener("runtime.background", backgroundMessageListener);
   }
+
+  private backgroundMessageListener = (
+    msg: any,
+    sender: chrome.runtime.MessageSender,
+    sendResponse: (response: any) => void,
+  ) => {
+    const messagesWithResponse = [
+      BiometricsCommands.AuthenticateWithBiometrics,
+      BiometricsCommands.GetBiometricsStatus,
+      BiometricsCommands.UnlockWithBiometricsForUser,
+      BiometricsCommands.GetBiometricsStatusForUser,
+      BiometricsCommands.CanEnableBiometricUnlock,
+      "getUserPremiumStatus",
+      "getUrlAutofillTargetingRules",
+    ];
+    const processMessage = () => {
+      if (messagesWithResponse.includes(msg.command)) {
+        this.processMessageWithSender(msg, sender).then(
+          (value) => sendResponse({ result: value }),
+          (error) => sendResponse({ error: { ...error, message: error.message } }),
+        );
+        return;
+      }
+
+      void this.processMessageWithSender(msg, sender).catch((err) =>
+        this.logService.error(
+          `Error while processing message in RuntimeBackground '${msg?.command}'.`,
+          err,
+        ),
+      );
+    };
+
+    if (!this.initialized) {
+      this.pendingMessages.push(processMessage);
+      return messagesWithResponse.includes(msg.command);
+    }
+
+    processMessage();
+    return messagesWithResponse.includes(msg.command);
+  };
 
   // Messages that need the chrome sender and send back a response need to be registered in this method.
   async processMessageWithSender(msg: any, sender: chrome.runtime.MessageSender) {
     switch (msg.command) {
       case "triggerAutofillScriptInjection":
-        await this.autofillService.injectAutofillScripts(sender.tab, sender.frameId);
+        try {
+          await this.autofillService.injectAutofillScripts(sender.tab, sender.frameId);
+        } catch (error) {
+          // A navigation can remove a frame after its content script asks us to inject.
+          // That race is harmless: the replacement document will request its own scripts.
+          if (
+            error instanceof Error &&
+            /^No frame with id \d+ in tab with id \d+$/.test(error.message)
+          ) {
+            return;
+          }
+
+          throw error;
+        }
         break;
       case "bgCollectPageDetails":
         await this.main.collectPageDetailsForContentScript(sender.tab, msg.sender, sender.frameId);

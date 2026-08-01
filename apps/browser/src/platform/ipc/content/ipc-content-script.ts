@@ -9,11 +9,13 @@ function sendExtensionMessage(message: unknown) {
     typeof browser.runtime !== "undefined" &&
     typeof browser.runtime.sendMessage !== "undefined"
   ) {
-    void browser.runtime.sendMessage(message);
+    void browser.runtime.sendMessage(message).catch(() => undefined);
     return;
   }
 
-  void chrome.runtime.sendMessage(message);
+  chrome.runtime.sendMessage(message, () => {
+    void chrome.runtime.lastError;
+  });
 }
 
 function handleWindowMessage(event: MessageEvent) {

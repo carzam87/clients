@@ -73,6 +73,7 @@ describe("NativeMessagingBackground", () => {
     appIdService.getAppId.mockResolvedValue(mockAppId);
     accountService.activeAccount$ = of(mockAccount);
     platformUtilsService.isSafari.mockReturnValue(false);
+    (chrome.permissions as any).onAdded = { addListener: jest.fn() };
 
     (BrowserApi.permissionsGranted as jest.Mock).mockResolvedValue(true);
     (BrowserApi.connectNative as jest.Mock).mockReturnValue({
@@ -104,6 +105,11 @@ describe("NativeMessagingBackground", () => {
       expect(sut).toBeDefined();
       expect(sut.connected).toBe(false);
       expect((sut as any).connecting).toBe(false);
+    });
+
+    it("does not register a permission listener that reloads the unlocked extension", () => {
+      expect(chrome.permissions.onAdded.addListener).not.toHaveBeenCalled();
+      expect(BrowserApi.reloadExtension).not.toHaveBeenCalled();
     });
   });
 

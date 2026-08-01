@@ -49,7 +49,11 @@ function loadAutofiller() {
         sender: "autofiller",
       };
 
-      void chrome.runtime.sendMessage(msg);
+      chrome.runtime.sendMessage(msg, () => {
+        // A page can keep this content script alive briefly after the
+        // extension has been reloaded and before its background is ready.
+        void chrome.runtime.lastError;
+      });
     }
   }
 

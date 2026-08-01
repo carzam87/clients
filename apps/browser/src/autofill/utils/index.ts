@@ -109,23 +109,39 @@ export async function sendExtensionMessage(
   command: string,
   options: Record<string, any> = {},
 ): Promise<any> {
-  if (
-    typeof browser !== "undefined" &&
-    typeof browser.runtime !== "undefined" &&
-    typeof browser.runtime.sendMessage !== "undefined"
-  ) {
-    return browser.runtime.sendMessage({ command, ...options });
-  }
+  try {
+    if (
+      typeof browser !== "undefined" &&
+      typeof browser.runtime !== "undefined" &&
+      typeof browser.runtime.sendMessage !== "undefined"
+    ) {
+      return await browser.runtime.sendMessage({ command, ...options });
+    }
 
-  return new Promise((resolve) =>
-    chrome.runtime.sendMessage(Object.assign({ command }, options), (response) => {
-      if (chrome.runtime.lastError) {
-        resolve(null);
+    return await new Promise((resolve) =>
+      chrome.runtime.sendMessage(Object.assign({ command }, options), (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+        }
+
+        resolve(response);
+      }),
+    );
+  } catch (error) {
+    if (error instanceof Error) {
+      // A content script can briefly outlive a manual extension reload or a navigation.
+      // In either case there is no background context to receive its best-effort update.
+      if (
+        error.message.includes("Extension context invalidated") ||
+        error.message === "Could not establish connection. Receiving end does not exist." ||
+        error.message === "The message port closed before a response was received."
+      ) {
+        return null;
       }
+    }
 
-      resolve(response);
-    }),
-  );
+    throw error;
+  }
 }
 
 /**

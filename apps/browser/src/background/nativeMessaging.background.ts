@@ -89,14 +89,9 @@ export class NativeMessagingBackground {
     private biometricStateService: BiometricStateService,
     private accountService: AccountService,
   ) {
-    if (chrome?.permissions?.onAdded) {
-      // Reload extension to activate nativeMessaging
-      chrome.permissions.onAdded.addListener((permissions) => {
-        if (permissions.permissions?.includes("nativeMessaging")) {
-          BrowserApi.reloadExtension();
-        }
-      });
-    }
+    // Chrome makes an optional permission available immediately. Reloading here
+    // discards the unlocked in-memory key just as biometric setup begins.
+    // `connect` checks the permission before opening the native bridge.
   }
 
   async connect() {

@@ -60,6 +60,40 @@ describe("sendExtensionMessage", () => {
     const response = await extensionMessagePromise;
     expect(response).toEqual("sendMessageResponse");
   });
+
+  it("ignores messages from content scripts invalidated by an extension reload", async () => {
+    const browserWithInvalidatedContext = {
+      runtime: {
+        sendMessage: jest.fn().mockRejectedValue(new Error("Extension context invalidated.")),
+      },
+    };
+    try {
+      Object.assign(globalThis, { browser: browserWithInvalidatedContext });
+
+      await expect(sendExtensionMessage("some-extension-message")).resolves.toBeNull();
+    } finally {
+      delete (globalThis as { browser?: unknown }).browser;
+    }
+  });
+
+  it("ignores a missing background receiver while a content script is being replaced", async () => {
+    const browserWithoutReceiver = {
+      runtime: {
+        sendMessage: jest
+          .fn()
+          .mockRejectedValue(
+            new Error("Could not establish connection. Receiving end does not exist."),
+          ),
+      },
+    };
+    try {
+      Object.assign(globalThis, { browser: browserWithoutReceiver });
+
+      await expect(sendExtensionMessage("some-extension-message")).resolves.toBeNull();
+    } finally {
+      delete (globalThis as { browser?: unknown }).browser;
+    }
+  });
 });
 
 describe("setElementStyles", () => {

@@ -418,10 +418,20 @@ export class BrowserApi {
 
     return new Promise<TResponse>((resolve, reject) => {
       chrome.tabs.sendMessage(tab.id, obj, options, (response) => {
-        if (chrome.runtime.lastError && rejectOnError) {
-          // Some error happened
-          reject();
+        const error = chrome.runtime.lastError;
+        if (error != null) {
+          // Chrome reports this when a tab navigates or has no content script yet. Reading
+          // lastError here prevents an expected best-effort tab notification from becoming
+          // an unchecked extension error; callers that require a response can still opt in.
+          if (rejectOnError) {
+            reject(error);
+            return;
+          }
+
+          resolve(undefined);
+          return;
         }
+
         resolve(response);
       });
     });
@@ -739,12 +749,53 @@ export class BrowserApi {
 
   static sendMessage(subscriber: string, arg: any = {}) {
     const message = Object.assign({}, { command: subscriber }, arg);
-    return chrome.runtime.sendMessage(message);
+    return new Promise<void>((resolve, reject) => {
+      chrome.runtime.sendMessage(message, () => {
+        const error = chrome.runtime.lastError;
+
+        // A popup or content script can disappear while the extension is being
+        // reloaded or a tab is navigating. There is no receiver to notify in
+        // that case, so treat it as a completed best-effort notification.
+        if (
+          error?.message === "Could not establish connection. Receiving end does not exist." ||
+          error?.message === "The message port closed before a response was received."
+        ) {
+          resolve();
+          return;
+        }
+
+        if (error != null) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    });
   }
 
   static sendMessageWithResponse<TResponse>(subscriber: string, arg: any = {}) {
     const message = Object.assign({}, { command: subscriber }, arg);
-    return new Promise<TResponse>((resolve) => chrome.runtime.sendMessage(message, resolve));
+    return new Promise<TResponse>((resolve, reject) =>
+      chrome.runtime.sendMessage(message, (response) => {
+        const error = chrome.runtime.lastError;
+        // A receiver can vanish during a manual extension reload. This API's
+        // existing callers already tolerate an empty response while their
+        // context is being recreated; do not hide any other runtime failure.
+        if (
+          error?.message === "Could not establish connection. Receiving end does not exist." ||
+          error?.message === "The message port closed before a response was received."
+        ) {
+          resolve(undefined as TResponse);
+          return;
+        }
+        if (error != null) {
+          reject(error);
+          return;
+        }
+        resolve(response);
+      }),
+    );
   }
 
   static async focusTab(tabId: number) {

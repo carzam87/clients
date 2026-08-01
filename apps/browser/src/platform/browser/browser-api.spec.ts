@@ -32,6 +32,111 @@ describe("BrowserApi", () => {
     });
   });
 
+  describe("sendMessage", () => {
+    const originalRuntime = global.chrome.runtime;
+
+    afterEach(() => {
+      (global.chrome as any).runtime = originalRuntime;
+    });
+
+    it("ignores a missing receiver during a best-effort notification", async () => {
+      (global.chrome as any).runtime = {
+        lastError: undefined,
+        sendMessage: jest.fn((_message, callback) => {
+          (global.chrome as any).runtime.lastError = {
+            message: "Could not establish connection. Receiving end does not exist.",
+          };
+          callback();
+        }),
+      };
+
+      await expect(BrowserApi.sendMessage("updateBadge")).resolves.toBeUndefined();
+    });
+
+    it("rejects an unexpected runtime messaging error", async () => {
+      const error = { message: "Unexpected messaging failure" };
+      (global.chrome as any).runtime = {
+        lastError: error,
+        sendMessage: jest.fn((_message, callback) => callback()),
+      };
+
+      await expect(BrowserApi.sendMessage("updateBadge")).rejects.toBe(error);
+    });
+  });
+
+  describe("sendMessageWithResponse", () => {
+    const originalRuntime = global.chrome.runtime;
+
+    afterEach(() => {
+      (global.chrome as any).runtime = originalRuntime;
+    });
+
+    it("returns an empty response when the receiver vanishes during a reload", async () => {
+      (global.chrome as any).runtime = {
+        lastError: undefined,
+        sendMessage: jest.fn((_message, callback) => {
+          (global.chrome as any).runtime.lastError = {
+            message: "Could not establish connection. Receiving end does not exist.",
+          };
+          callback();
+        }),
+      };
+
+      await expect(BrowserApi.sendMessageWithResponse("localStorageGet")).resolves.toBeUndefined();
+    });
+
+    it("rejects an unexpected runtime messaging error", async () => {
+      const error = { message: "Unexpected messaging failure" };
+      (global.chrome as any).runtime = {
+        lastError: error,
+        sendMessage: jest.fn((_message, callback) => callback()),
+      };
+
+      await expect(BrowserApi.sendMessageWithResponse("localStorageGet")).rejects.toBe(error);
+    });
+  });
+
+  describe("tabSendMessage", () => {
+    const originalRuntime = global.chrome.runtime;
+    const originalTabs = global.chrome.tabs;
+
+    afterEach(() => {
+      (global.chrome as any).runtime = originalRuntime;
+      (global.chrome as any).tabs = originalTabs;
+    });
+
+    it("consumes a missing content-script receiver for a best-effort tab message", async () => {
+      (global.chrome as any).runtime = { lastError: undefined };
+      (global.chrome as any).tabs = {
+        sendMessage: jest.fn((_tabId, _message, _options, callback) => {
+          (global.chrome as any).runtime.lastError = {
+            message: "Could not establish connection. Receiving end does not exist.",
+          };
+          callback();
+        }),
+      };
+
+      await expect(
+        BrowserApi.tabSendMessage({ id: 1 }, { command: "updateBadge" }),
+      ).resolves.toBeUndefined();
+    });
+
+    it("rejects a missing content-script receiver when a response is required", async () => {
+      const error = { message: "Could not establish connection. Receiving end does not exist." };
+      (global.chrome as any).runtime = { lastError: undefined };
+      (global.chrome as any).tabs = {
+        sendMessage: jest.fn((_tabId, _message, _options, callback) => {
+          (global.chrome as any).runtime.lastError = error;
+          callback();
+        }),
+      };
+
+      await expect(
+        BrowserApi.tabSendMessage({ id: 1 }, { command: "updateBadge" }, null, true),
+      ).rejects.toBe(error);
+    });
+  });
+
   describe("getInstallType", () => {
     let originalIsWebExtensionsApi: boolean;
     let originalIsChromeApi: boolean;

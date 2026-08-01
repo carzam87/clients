@@ -2019,11 +2019,6 @@ export default class MainBackground {
       await this.reseedStorage();
     }
 
-    if (BrowserApi.isManifestVersion(3)) {
-      // FIXME: Verify that this floating promise is intentional. If it is, add an explanatory comment and ensure there is proper error handling.
-      // eslint-disable-next-line @typescript-eslint/no-floating-promises
-      BrowserApi.sendMessage("updateBadge");
-    }
     await this.mainContextMenuHandler?.noAccess();
     await this.systemService.clearPendingClipboard();
     await this.processReloadService.startProcessReload();

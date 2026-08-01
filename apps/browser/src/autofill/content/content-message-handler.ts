@@ -152,7 +152,9 @@ function handleExtensionMessage(message: any) {
  * @param message - The message to send to the extension runtime
  */
 function sendExtensionRuntimeMessage(message: any) {
-  void chrome.runtime.sendMessage(message);
+  chrome.runtime.sendMessage(message, () => {
+    void chrome.runtime.lastError;
+  });
 }
 
 /**

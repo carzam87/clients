@@ -16,13 +16,18 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
 	func beginRequest(with context: NSExtensionContext) {
         let item = context.inputItems[0] as! NSExtensionItem
         let message = item.userInfo?[SFExtensionMessageKey] as AnyObject?
-        os_log(.default, "Received message from browser.runtime.sendNativeMessage: %@", message as! CVarArg)
 
         let response = NSExtensionItem()
 
         guard let command = message?["command"] as? String else {
+            context.cancelRequest(withError: NSError(
+                domain: "Bitwarden.SafariWebExtension",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Native message command is missing"]
+            ))
             return
         }
+        os_log(.debug, "Received browser.runtime.sendNativeMessage command: %@", command)
 
         switch (command) {
         case "readFromClipboard":
@@ -139,7 +144,6 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                 ],
             ]
 
-            context.completeRequest(returningItems: [response], completionHandler: nil);
             break
         case "unlockWithBiometricsForUser":
             let messageId = message?["messageId"] as? Int
@@ -160,7 +164,6 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                     ],
                 ]
 
-                context.completeRequest(returningItems: [response], completionHandler: nil)
                 break
             }
 
@@ -185,12 +188,22 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                     ],
                 ]
 
-                context.completeRequest(returningItems: [response], completionHandler: nil)
                 break
             }
             laContext.evaluateAccessControl(accessControl, operation: .useKeySign, localizedReason: "unlock your vault") { (success, error) in
                 if success {
                     guard let userId = message?["userId"] as? String else {
+                        response.userInfo = [
+                            SFExtensionMessageKey: [
+                                "message": [
+                                    "command": "unlockWithBiometricsForUser",
+                                    "response": false,
+                                    "timestamp": Int64(NSDate().timeIntervalSince1970 * 1000),
+                                    "messageId": messageId,
+                                ],
+                            ],
+                        ]
+                        context.completeRequest(returningItems: [response], completionHandler: nil)
                         return
                     }
                     let passwordName = userId + "_user_biometric"
@@ -221,13 +234,24 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                             SFExtensionMessageKey: [
                                 "message": [
                                     "command": "unlockWithBiometricsForUser",
-                                    "response": true,
+                                    "response": false,
                                     "timestamp": Int64(NSDate().timeIntervalSince1970 * 1000),
                                     "messageId": messageId,
                                 ],
                             ],
                         ]
                     }
+                } else {
+                    response.userInfo = [
+                        SFExtensionMessageKey: [
+                            "message": [
+                                "command": "unlockWithBiometricsForUser",
+                                "response": false,
+                                "timestamp": Int64(NSDate().timeIntervalSince1970 * 1000),
+                                "messageId": messageId,
+                            ],
+                        ],
+                    ]
                 }
 
                 context.completeRequest(returningItems: [response], completionHandler: nil)
@@ -248,12 +272,21 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
                     ],
                 ]
 
-                context.completeRequest(returningItems: [response], completionHandler: nil)
                 break
             }
 
             guard let userId = message?["userId"] as? String else {
-                return
+                response.userInfo = [
+                    SFExtensionMessageKey: [
+                        "message": [
+                            "command": "getBiometricsStatusForUser",
+                            "response": BiometricsStatus.NotEnabledLocally.rawValue,
+                            "timestamp": Int64(NSDate().timeIntervalSince1970 * 1000),
+                            "messageId": messageId,
+                        ],
+                    ],
+                ]
+                break
             }
             let passwordName = userId + "_user_biometric"
             var passwordLength: UInt32 = 0
@@ -376,6 +409,11 @@ class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
             ]
             break
         default:
+            context.cancelRequest(withError: NSError(
+                domain: "Bitwarden.SafariWebExtension",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "Native message command is unsupported"]
+            ))
             return
         }
 
