@@ -149,9 +149,12 @@ export default class RuntimeBackground {
         } catch (error) {
           // A navigation can remove a frame after its content script asks us to inject.
           // That race is harmless: the replacement document will request its own scripts.
+          // Chrome reports it as "No frame with id..." before injection starts and as
+          // "Frame with ID ... was removed." when the frame dies mid-injection.
           if (
             error instanceof Error &&
-            /^No frame with id \d+ in tab with id \d+$/.test(error.message)
+            (/^No frame with id \d+ in tab with id \d+$/.test(error.message) ||
+              /^Frame with ID \d+ was removed\.?$/.test(error.message))
           ) {
             return;
           }

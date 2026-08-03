@@ -141,11 +141,16 @@ export class CollectAutofillContentService implements CollectAutofillContentServ
 
     // Check for targeting rules before running heuristic collection
     if (this.pageTargetingRules === undefined) {
-      this.pageTargetingRules =
-        (await this.sendExtensionMessage("getUrlAutofillTargetingRules")).result ?? null;
+      const response = await this.sendExtensionMessage("getUrlAutofillTargetingRules");
+      // A null response means the background was unreachable (extension reload, service
+      // worker restart); leave the rules undefined so the next collection retries instead
+      // of permanently falling back to heuristics for this document.
+      if (response != null) {
+        this.pageTargetingRules = response.result ?? null;
+      }
     }
 
-    const targetingRules = this.pageTargetingRules;
+    const targetingRules = this.pageTargetingRules ?? null;
     if (targetingRules != null) {
       if (targetingRules.length === 0) {
         // Blocklisted; return empty page details, skip heuristics

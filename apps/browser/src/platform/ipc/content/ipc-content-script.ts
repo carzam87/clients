@@ -9,7 +9,7 @@ function sendExtensionMessage(message: unknown) {
     typeof browser.runtime !== "undefined" &&
     typeof browser.runtime.sendMessage !== "undefined"
   ) {
-    void browser.runtime.sendMessage(message).catch(() => undefined);
+    void browser.runtime.sendMessage(message).catch((): void => undefined);
     return;
   }
 

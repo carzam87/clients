@@ -682,17 +682,26 @@ export class AutofillInlineMenuContentService implements AutofillInlineMenuConte
       return;
     }
 
+    // The page can detach the menu elements while this handler awaits above; a reference
+    // node that is no longer a direct child makes insertBefore throw. Skipping is safe —
+    // the next container mutation re-runs this handler with fresh positions.
+    const isDirectChild = (element: Element | null | undefined) =>
+      !!element && Array.prototype.includes.call(containerElement.children, element);
+
     if (
       (lastChildIsInlineMenuList && !secondToLastChildIsInlineMenuButton) ||
       (lastChildIsInlineMenuButton && isInlineMenuListVisible)
     ) {
-      if (!this.listElement) {
+      if (!this.listElement || !isDirectChild(this.listElement)) {
         return;
       }
       containerElement.insertBefore(this.buttonElement, this.listElement);
       return;
     }
 
+    if (!isDirectChild(lastChild) || !isDirectChild(this.buttonElement)) {
+      return;
+    }
     containerElement.insertBefore(lastChild, this.buttonElement);
   };
 

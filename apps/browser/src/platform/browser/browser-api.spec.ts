@@ -117,7 +117,7 @@ describe("BrowserApi", () => {
       };
 
       await expect(
-        BrowserApi.tabSendMessage({ id: 1 }, { command: "updateBadge" }),
+        BrowserApi.tabSendMessage({ id: 1 } as chrome.tabs.Tab, { command: "updateBadge" }),
       ).resolves.toBeUndefined();
     });
 
@@ -132,7 +132,12 @@ describe("BrowserApi", () => {
       };
 
       await expect(
-        BrowserApi.tabSendMessage({ id: 1 }, { command: "updateBadge" }, null, true),
+        BrowserApi.tabSendMessage(
+          { id: 1 } as chrome.tabs.Tab,
+          { command: "updateBadge" },
+          null,
+          true,
+        ),
       ).rejects.toBe(error);
     });
   });

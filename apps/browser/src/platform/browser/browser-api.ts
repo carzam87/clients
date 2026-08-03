@@ -443,7 +443,12 @@ export class BrowserApi {
     options?: chrome.tabs.MessageSendOptions,
     responseCallback?: (response: T) => void,
   ) {
-    chrome.tabs.sendMessage<TabMessage, T>(tabId, message, options, responseCallback);
+    chrome.tabs.sendMessage<TabMessage, T>(tabId, message, options, (response) => {
+      // Always read lastError: when the receiving page enters the back/forward cache or
+      // navigates away, Chrome otherwise reports an unchecked extension error.
+      void chrome.runtime.lastError;
+      responseCallback?.(response);
+    });
   }
 
   static getRuntimeURL(path: string): string {
