@@ -13,6 +13,17 @@ embed_plist::embed_info_plist!("../../../resources/info.desktop_proxy.plist");
 
 const ENV_VAR_PROXY_LOG_LEVEL: &str = "PROXY_LOG_LEVEL";
 
+/// Whether the desktop app's IPC server is actually accepting connections at this path.
+#[cfg(unix)]
+fn socket_ready(path: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(path).is_ok()
+}
+
+#[cfg(windows)]
+fn socket_ready(path: &Path) -> bool {
+    path.exists()
+}
+
 fn init_logging(log_path: &Path, console_level: LevelFilter, file_level: LevelFilter) {
     let console_filter = EnvFilter::builder()
         .with_default_directive(console_level.into())
@@ -62,16 +73,12 @@ fn init_logging(log_path: &Path, console_level: LevelFilter, file_level: LevelFi
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let sock_paths = desktop_core::ipc::all_paths("bw");
-    let sock_path = sock_paths
-        .into_iter()
-        .find(|p| p.exists())
-        .unwrap_or_else(|| {
-            error!("No valid socket path found.");
-            std::process::exit(1);
-        });
 
     let log_path = {
-        let mut path = sock_path.clone();
+        let mut path = sock_paths.first().cloned().unwrap_or_else(|| {
+            error!("No candidate socket paths.");
+            std::process::exit(1);
+        });
         path.set_extension("bitwarden.log");
         path
     };
@@ -79,6 +86,43 @@ async fn main() {
     init_logging(&log_path, LevelFilter::INFO, LevelFilter::INFO);
 
     info!("Starting Bitwarden IPC Proxy.");
+
+    // A socket file can outlive a crashed desktop app, so check connectability
+    // rather than mere existence.
+    let mut sock_path = sock_paths.iter().find(|p| socket_ready(p)).cloned();
+
+    // The desktop app is not running (or left a stale socket behind). Launch it and
+    // wait for its IPC server to come up, instead of exiting and forcing the user to
+    // open the app by hand. The browser keeps the native messaging port open while
+    // we wait, so the extension's `connecting` state simply resolves once we get
+    // through.
+    #[cfg(target_os = "macos")]
+    if sock_path.is_none() {
+        info!("Desktop app not reachable; launching it in the background.");
+        let launch = std::process::Command::new("/usr/bin/open")
+            .args(["-g", "-b", "com.bitwarden.desktop"])
+            .status();
+        match launch {
+            Ok(status) if status.success() => {
+                // Electron cold start: poll until the IPC server accepts connections.
+                for _ in 0..100 {
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    sock_path = sock_paths.iter().find(|p| socket_ready(p)).cloned();
+                    if sock_path.is_some() {
+                        info!("Desktop app is up; continuing.");
+                        break;
+                    }
+                }
+            }
+            Ok(status) => error!(%status, "Could not launch the desktop app."),
+            Err(error) => error!(%error, "Could not launch the desktop app."),
+        }
+    }
+
+    let Some(sock_path) = sock_path else {
+        error!("No valid socket path found.");
+        std::process::exit(1);
+    };
 
     // Different browsers send different arguments when the app starts:
     //
