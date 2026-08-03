@@ -250,12 +250,13 @@ export class NativeMessagingBackground {
       });
 
       this.port.onDisconnect.addListener((p: any) => {
-        let error;
-        if (BrowserApi.isWebExtensionsApi) {
-          error = p.error.message;
-        } else {
-          error = chrome.runtime.lastError?.message;
-        }
+        // Chrome 137+ exposes a `browser` global in MV3, so isWebExtensionsApi is true
+        // there too — but Chrome still reports the reason via runtime.lastError, and
+        // `p.error` only exists on Firefox. Reading `p.error.message` unguarded crashes
+        // this listener before `reject`, leaving the connect promise (and the unlock
+        // spinner) hanging forever.
+        const error: string | undefined =
+          p?.error?.message ?? chrome.runtime.lastError?.message;
 
         this.secureChannel = undefined;
         this.connected = false;
